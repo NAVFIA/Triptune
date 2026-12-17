@@ -48,13 +48,17 @@ import {
   rejectItineraryActivityApi, 
   confirmTripApi,
   inviteMemberApi,
+  removeMemberApi,
   getMembersApi,
   uploadPhotoApi,
   getPhotosApi,
+  deletePhotoApi,
   addExpenseApi,
   getExpensesApi,
+  deleteExpenseApi,
   getSplitsApi
 } from '../api/trip';
+import { useAuth } from '../hooks/useAuth';
 import type { Trip, Itinerary } from '../types/trip';
 
 interface PackingItem {
@@ -112,6 +116,7 @@ const generatePackingList = (season: string, duration: number, travellerType: st
 export const TripDetailsPage: React.FC = () => {
   const { tripId } = useParams<{ tripId: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [trip, setTrip] = useState<Trip | null>(null);
   const [itinerary, setItinerary] = useState<Itinerary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -141,6 +146,7 @@ export const TripDetailsPage: React.FC = () => {
   const [expenseDialogOpen, setExpenseDialogOpen] = useState(false);
   const [expenseAmount, setExpenseAmount] = useState('');
   const [expenseDescription, setExpenseDescription] = useState('');
+  const [previewPhoto, setPreviewPhoto] = useState<any | null>(null);
 
   useEffect(() => {
     if (!trip) return;
@@ -207,14 +213,14 @@ export const TripDetailsPage: React.FC = () => {
       try {
         const tripData = await getTripApi(Number(tripId));
         setTrip(tripData.data);
-        
+
+        fetchPhotos();
+        fetchExpensesAndSplits();
+        fetchMembers();
+
         if (tripData.data.selectedDestination) {
           const itineraryData = await getItineraryApi(Number(tripId));
           setItinerary(itineraryData.data);
-          
-          fetchPhotos();
-          fetchExpensesAndSplits();
-          fetchMembers();
         }
       } catch (err) {
         setError('Failed to fetch trip details');
@@ -294,6 +300,49 @@ export const TripDetailsPage: React.FC = () => {
     }
   };
 
+  const handleRemoveMember = async (email: string) => {
+    if (!tripId) return;
+    try {
+      await removeMemberApi(Number(tripId), email);
+      setSuccessMsg(
+        user?.email?.toLowerCase() === email.toLowerCase()
+          ? 'You left the shared trip.'
+          : `Removed ${email} from collaborators.`
+      );
+      if (user?.email?.toLowerCase() === email.toLowerCase()) {
+        navigate('/trips');
+        return;
+      }
+      fetchMembers();
+      fetchExpensesAndSplits();
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Failed to remove collaborator.');
+    }
+  };
+
+  const handleDeleteExpense = async (expenseId: number) => {
+    if (!tripId) return;
+    try {
+      await deleteExpenseApi(Number(tripId), expenseId);
+      setSuccessMsg('Expense removed.');
+      fetchExpensesAndSplits();
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Failed to delete expense.');
+    }
+  };
+
+  const handleDeletePhoto = async (photoId: number) => {
+    if (!tripId) return;
+    try {
+      await deletePhotoApi(Number(tripId), photoId);
+      setPreviewPhoto(null);
+      setSuccessMsg('Photo deleted.');
+      fetchPhotos();
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Failed to delete photo.');
+    }
+  };
+
   const handleReplaceActivity = async (activityId: number) => {
     if (!tripId) return;
     setItineraryLoading(true);
@@ -328,10 +377,14 @@ export const TripDetailsPage: React.FC = () => {
   if (loading) return <Box sx={{ display: 'flex', justifyContent: 'center', mt: 4 }}><CircularProgress /></Box>;
   if (!trip) return <Typography color="error" sx={{ mt: 4 }}>Trip not found</Typography>;
 
+  const isOwner = !user || trip.creatorUserId === user.id;
   const isConfirmed = trip?.status === 'CONFIRMED';
   const tripBudget = trip?.totalBudget ? Number(trip.totalBudget) : 0;
   const estimatedCost = itinerary?.totalEstimatedCost ? Number(itinerary.totalEstimatedCost) : 0;
   const isOverBudget = estimatedCost > tripBudget;
+  const totalGroupExpense = expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+  const participantCount = Math.max(1, members.length);
+  const perPersonExpenseShare = participantCount > 0 ? totalGroupExpense / participantCount : 0;
 
   return (
     <Box sx={{ pb: 6 }}>
@@ -345,7 +398,14 @@ export const TripDetailsPage: React.FC = () => {
         title={trip.tripName}
         subtitle={`${trip.startDate} to ${trip.endDate}`}
         action={
-          !trip.selectedDestination ? (
+          !isOwner ? (
+            <Chip
+              label={`Shared by ${trip.creatorFullName}`}
+              color="info"
+              variant="outlined"
+              sx={{ fontWeight: 'bold' }}
+            />
+          ) : !trip.selectedDestination ? (
             <Button variant="contained" color="primary" onClick={() => navigate(`/trips/${tripId}/destinations`)}>
               Get Destination Recommendations
             </Button>
@@ -395,11 +455,11 @@ export const TripDetailsPage: React.FC = () => {
           </Box>
         )}
       </Paper>
-      {trip && trip.selectedDestination && itinerary && (
-        <>
-          <Grid container spacing={3} sx={{ mt: 1 }}>
-          {/* Left Column: Itinerary & Packing */}
-          <Grid size={{ xs: 12, lg: 7 }}>
+      <Grid container spacing={3} sx={{ mt: 1 }}>
+        {/* Left Column: Itinerary & Packing */}
+        <Grid size={{ xs: 12, lg: 7 }}>
+          {trip.selectedDestination && itinerary ? (
+            <>
             <Paper sx={{ p: 3, borderRadius: 3, mb: 3 }} variant="outlined">
               <Box sx={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
                 <Typography variant="h5" sx={{ fontWeight: 'bold' }}>🗓️ Travel Itinerary</Typography>
@@ -621,14 +681,33 @@ export const TripDetailsPage: React.FC = () => {
                 </Grid>
               </Paper>
             )}
+            </>
+          ) : (
+            <Paper sx={{ p: 3, borderRadius: 3, mb: 3 }} variant="outlined">
+              <Typography variant="h6" sx={{ fontWeight: 'bold', mb: 1 }}>🗓️ Travel Itinerary</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                {isOwner
+                  ? 'Select a destination first to generate your personalized day-by-day itinerary and packing checklist.'
+                  : `Waiting for ${trip.creatorFullName} to select a destination for this trip. You can already view collaborators, log shared expenses, or share photos.`}
+              </Typography>
+              {isOwner && (
+                <Button variant="contained" onClick={() => navigate(`/trips/${tripId}/destinations`)}>
+                  Get Destination Recommendations
+                </Button>
+              )}
+            </Paper>
+          )}
           </Grid>
 
           {/* Right Column: Group Photos & Expenses */}
           <Grid size={{ xs: 12, lg: 5 }}>
             {/* Collaborators Panel */}
             <Paper sx={{ p: 3, borderRadius: 3, mb: 3 }} variant="outlined">
-              <Typography variant="h6" sx={{ fontWeight: 'bold', mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
-                👥 Trip Collaborators
+              <Typography variant="h6" sx={{ fontWeight: 'bold', mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+                👥 Trip Collaborators ({participantCount})
+              </Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
+                Invited friends must have a TripTune account. They will see this trip in their My Trips and can view the itinerary, share photos, and split expenses.
               </Typography>
               <form onSubmit={handleInviteMember}>
                 <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
@@ -648,25 +727,31 @@ export const TripDetailsPage: React.FC = () => {
 
               <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1, mt: 1 }}>
                 <Chip
-                  label={`${trip.createdBy?.fullName || 'Creator'} (Owner)`}
+                  label={`${trip.creatorFullName || 'Creator'} (Owner)`}
                   size="small"
                   color="primary"
                   sx={{ fontWeight: 'bold' }}
                 />
-                {members.filter(m => m !== trip.createdBy?.email).map((mEmail, idx) => (
-                  <Chip
-                    key={idx}
-                    label={mEmail}
-                    size="small"
-                    variant="outlined"
-                  />
-                ))}
+                {members
+                  .filter((m) => !trip.creatorEmail || m.toLowerCase() !== trip.creatorEmail.toLowerCase())
+                  .map((mEmail, idx) => {
+                    const canRemove = isOwner || (user?.email && mEmail.toLowerCase() === user.email.toLowerCase());
+                    return (
+                      <Chip
+                        key={idx}
+                        label={mEmail}
+                        size="small"
+                        variant="outlined"
+                        onDelete={canRemove ? () => handleRemoveMember(mEmail) : undefined}
+                      />
+                    );
+                  })}
               </Stack>
             </Paper>
 
             {/* Budget Splits & Ledger Panel */}
             <Paper sx={{ p: 3, borderRadius: 3, mb: 3 }} variant="outlined">
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
                 <Typography variant="h6" sx={{ fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 1 }}>
                   💰 Expense Ledger & Splits
                 </Typography>
@@ -679,6 +764,13 @@ export const TripDetailsPage: React.FC = () => {
                 </Button>
               </Box>
 
+              {expenses.length > 0 && (
+                <Stack direction="row" spacing={1} sx={{ mb: 2, flexWrap: 'wrap', gap: 1 }}>
+                  <Chip label={`Total: ₹${totalGroupExpense.toFixed(2)}`} size="small" color="primary" variant="outlined" />
+                  <Chip label={`Share: ₹${perPersonExpenseShare.toFixed(2)} / person`} size="small" variant="outlined" />
+                </Stack>
+              )}
+
               <Grid container spacing={2}>
                 {/* Ledger Log */}
                 <Grid size={{ xs: 12, sm: 6 }}>
@@ -687,17 +779,27 @@ export const TripDetailsPage: React.FC = () => {
                     <Typography variant="body2" color="text.secondary" sx={{ py: 2, fontSize: '0.8rem' }}>No expenses.</Typography>
                   ) : (
                     <Stack spacing={1} sx={{ maxHeight: 220, overflowY: 'auto', pr: 0.5 }}>
-                      {expenses.map((e) => (
-                        <Box key={e.id} sx={{ p: 1, border: '1px solid', borderColor: 'divider', borderRadius: 1.5, bgcolor: 'action.hover' }}>
-                          <Typography variant="body2" sx={{ fontWeight: 'bold', fontSize: '0.8rem' }}>{e.description}</Typography>
-                          <Typography variant="body2" color="success.main" sx={{ fontWeight: 'bold', fontSize: '0.8rem' }}>
-                            ₹{e.amount}
-                          </Typography>
-                          <Typography variant="caption" color="text.secondary" style={{ fontSize: '0.7rem' }}>
-                            By: {e.paidBy?.fullName?.split(' ')[0] || e.paidBy?.email?.split('@')[0]}
-                          </Typography>
-                        </Box>
-                      ))}
+                      {expenses.map((e) => {
+                        const canDelete = isOwner || (user?.email && e.paidBy?.email?.toLowerCase() === user.email.toLowerCase());
+                        return (
+                          <Box key={e.id} sx={{ p: 1, border: '1px solid', borderColor: 'divider', borderRadius: 1.5, bgcolor: 'action.hover', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                            <Box>
+                              <Typography variant="body2" sx={{ fontWeight: 'bold', fontSize: '0.8rem' }}>{e.description}</Typography>
+                              <Typography variant="body2" color="success.main" sx={{ fontWeight: 'bold', fontSize: '0.8rem' }}>
+                                ₹{e.amount}
+                              </Typography>
+                              <Typography variant="caption" color="text.secondary" style={{ fontSize: '0.7rem' }}>
+                                By: {e.paidBy?.fullName?.split(' ')[0] || e.paidBy?.email?.split('@')[0]}
+                              </Typography>
+                            </Box>
+                            {canDelete && (
+                              <IconButton size="small" color="error" onClick={() => handleDeleteExpense(e.id)} aria-label="Delete expense">
+                                <DeleteIcon fontSize="small" />
+                              </IconButton>
+                            )}
+                          </Box>
+                        );
+                      })}
                     </Stack>
                   )}
                 </Grid>
@@ -707,6 +809,10 @@ export const TripDetailsPage: React.FC = () => {
                   <Typography variant="subtitle2" sx={{ fontWeight: 'bold', mb: 1, fontSize: '0.85rem' }}>Settlements</Typography>
                   {expenses.length === 0 ? (
                     <Typography variant="body2" color="text.secondary" sx={{ py: 2, fontSize: '0.8rem' }}>No logs yet.</Typography>
+                  ) : participantCount <= 1 ? (
+                    <Typography variant="body2" color="text.secondary" sx={{ py: 2, fontSize: '0.8rem' }}>
+                      Invite at least 1 collaborator to split expenses.
+                    </Typography>
                   ) : splits.length === 0 ? (
                     <Alert severity="success" icon={false} sx={{ p: 0.5, fontSize: '0.8rem', borderRadius: 1.5 }}>All settled!</Alert>
                   ) : (
@@ -738,7 +844,7 @@ export const TripDetailsPage: React.FC = () => {
                   size="small" 
                   onClick={() => {
                     setPhotoDay(1);
-                    if (itinerary.days && itinerary.days[0] && itinerary.days[0].activities && itinerary.days[0].activities[0]) {
+                    if (itinerary?.days && itinerary.days[0]?.activities?.[0]) {
                       setPhotoActivity(itinerary.days[0].activities[0].name);
                     } else {
                       setPhotoActivity('Hotel/Stay');
@@ -758,7 +864,11 @@ export const TripDetailsPage: React.FC = () => {
                 <Grid container spacing={1.5} sx={{ maxHeight: 350, overflowY: 'auto', pr: 0.5 }}>
                   {photos.map((p) => (
                     <Grid size={{ xs: 6, sm: 4 }} key={p.id}>
-                      <Card variant="outlined" sx={{ borderRadius: 1.5, overflow: 'hidden', height: 100, position: 'relative' }}>
+                      <Card
+                        variant="outlined"
+                        onClick={() => setPreviewPhoto(p)}
+                        sx={{ borderRadius: 1.5, overflow: 'hidden', height: 100, position: 'relative', cursor: 'pointer' }}
+                      >
                         <img 
                           src={p.imageUrl} 
                           alt={p.caption || p.activityName} 
@@ -855,15 +965,19 @@ export const TripDetailsPage: React.FC = () => {
                   onChange={(e) => {
                     const dayNum = Number(e.target.value);
                     setPhotoDay(dayNum);
-                    const dayInfo = itinerary.days?.find(d => d.dayNumber === dayNum);
+                    const dayInfo = itinerary?.days?.find(d => d.dayNumber === dayNum);
                     if (dayInfo && dayInfo.activities && dayInfo.activities[0]) {
                       setPhotoActivity(dayInfo.activities[0].name);
                     }
                   }}
                 >
-                  {itinerary.days?.map(d => (
-                    <MenuItem key={d.dayNumber} value={d.dayNumber}>Day {d.dayNumber} ({d.date})</MenuItem>
-                  ))}
+                  {itinerary?.days && itinerary.days.length > 0 ? (
+                    itinerary.days.map(d => (
+                      <MenuItem key={d.dayNumber} value={d.dayNumber}>Day {d.dayNumber} ({d.date})</MenuItem>
+                    ))
+                  ) : (
+                    <MenuItem value={1}>Day 1</MenuItem>
+                  )}
                 </Select>
               </FormControl>
 
@@ -875,7 +989,7 @@ export const TripDetailsPage: React.FC = () => {
                   label="Place/Activity"
                   onChange={(e) => setPhotoActivity(e.target.value)}
                 >
-                  {itinerary.days?.find(d => d.dayNumber === photoDay)?.activities?.map((a, idx) => (
+                  {itinerary?.days?.find(d => d.dayNumber === photoDay)?.activities?.map((a, idx) => (
                     <MenuItem key={idx} value={a.name}>{a.name}</MenuItem>
                   ))}
                   <MenuItem value="Hotel/Stay">Hotel / Stay</MenuItem>
@@ -924,8 +1038,39 @@ export const TripDetailsPage: React.FC = () => {
           </DialogActions>
         </form>
       </Dialog>
-      </>
-      )}
+      {/* Photo Lightbox Preview Dialog */}
+      <Dialog open={!!previewPhoto} onClose={() => setPreviewPhoto(null)} fullWidth maxWidth="sm">
+        {previewPhoto && (
+          <>
+            <DialogTitle sx={{ fontWeight: 'bold' }}>
+              {previewPhoto.activityName} (Day {previewPhoto.dayNumber})
+            </DialogTitle>
+            <DialogContent>
+              <img
+                src={previewPhoto.imageUrl}
+                alt={previewPhoto.caption || previewPhoto.activityName}
+                style={{ width: '100%', maxHeight: 360, objectFit: 'contain', borderRadius: 8 }}
+              />
+              {previewPhoto.caption && (
+                <Typography variant="body1" sx={{ mt: 2 }}>
+                  {previewPhoto.caption}
+                </Typography>
+              )}
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                Shared by {previewPhoto.uploadedBy?.fullName || previewPhoto.uploadedBy?.email || 'Collaborator'}
+              </Typography>
+            </DialogContent>
+            <DialogActions>
+              {(isOwner || (user?.email && previewPhoto.uploadedBy?.email?.toLowerCase() === user.email.toLowerCase())) && (
+                <Button color="error" onClick={() => handleDeletePhoto(previewPhoto.id)}>
+                  Delete Photo
+                </Button>
+              )}
+              <Button onClick={() => setPreviewPhoto(null)}>Close</Button>
+            </DialogActions>
+          </>
+        )}
+      </Dialog>
 
       {error && (
         <Alert severity="error" sx={{ mt: 2, borderRadius: 2 }} onClose={() => setError('')}>

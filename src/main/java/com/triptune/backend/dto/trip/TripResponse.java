@@ -28,6 +28,7 @@ public class TripResponse {
     private Long tripId;
     private Long creatorUserId;
     private String creatorFullName;
+    private String creatorEmail;
 
     private String tripName;
     private String startingLocation;

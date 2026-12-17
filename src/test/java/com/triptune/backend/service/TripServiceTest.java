@@ -89,7 +89,7 @@ public class TripServiceTest {
     @Test
     public void testUserCannotAccessAnotherUsersTrip() {
         when(userRepository.findByEmail("test@example.com")).thenReturn(Optional.of(mockUser));
-        when(tripRepository.findByIdAndCreatedById(100L, 1L)).thenReturn(Optional.empty());
+        when(tripRepository.findAccessibleByIdAndUserId(100L, 1L)).thenReturn(Optional.empty());
 
         assertThrows(IllegalArgumentException.class, () -> tripService.getTripByIdForCurrentUser(100L));
     }

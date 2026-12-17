@@ -15,11 +15,12 @@ import {
   Grid
 } from '@mui/material';
 import { PageHeader } from '../components/common/PageHeader';
-import { getDestinationRecommendationsApi, selectDestinationApi } from '../api/trip';
+import { getDestinationRecommendationsApi, getTripApi, selectDestinationApi } from '../api/trip';
 
 export const DestinationsPage: React.FC = () => {
   const { tripId } = useParams<{ tripId: string }>();
   const navigate = useNavigate();
+  const [tripInfo, setTripInfo] = useState<any>(null);
   const [recommendations, setRecommendations] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selecting, setSelecting] = useState(false);
@@ -29,8 +30,12 @@ export const DestinationsPage: React.FC = () => {
     if (!tripId) return;
     const fetchRecommendations = async () => {
       try {
-        const data = await getDestinationRecommendationsApi(Number(tripId));
-        setRecommendations(data.data);
+        const [tripRes, recRes] = await Promise.all([
+          getTripApi(Number(tripId)),
+          getDestinationRecommendationsApi(Number(tripId)),
+        ]);
+        setTripInfo(tripRes.data);
+        setRecommendations(recRes.data);
       } catch (err) {
         setError('Failed to fetch recommendations');
       } finally {
@@ -57,7 +62,11 @@ export const DestinationsPage: React.FC = () => {
     <Box sx={{ pb: 6 }}>
       <PageHeader
         title="Destination Recommendations"
-        subtitle="Top matches generated using your Weka Random Forest model"
+        subtitle={
+          tripInfo
+            ? `${tripInfo.tripName} • ${tripInfo.numberOfDays} days (${tripInfo.startDate} to ${tripInfo.endDate}) • From ${tripInfo.startingLocation} • Budget: ₹${Number(tripInfo.perPersonBudget).toLocaleString('en-IN')}/person`
+            : 'Top matches generated using your Weka Random Forest model'
+        }
         action={
           <Button variant="outlined" onClick={() => navigate(`/trips/${tripId}`)}>
             Back to Details
@@ -92,6 +101,9 @@ export const DestinationsPage: React.FC = () => {
                     <Typography variant="body2"><strong>Mood Match:</strong> {rec.moodMatchScore ? rec.moodMatchScore.toFixed(0) : 0}%</Typography>
                     <Typography variant="body2"><strong>Interests Match:</strong> {rec.interestMatchScore ? rec.interestMatchScore.toFixed(0) : 0}%</Typography>
                     <Typography variant="body2"><strong>Budget Fit:</strong> {rec.budgetMatchScore ? rec.budgetMatchScore.toFixed(0) : 0}%</Typography>
+                    {rec.estimatedCostPerPerson != null && (
+                      <Typography variant="body2"><strong>Est. Cost / Person:</strong> ₹{Number(rec.estimatedCostPerPerson).toLocaleString('en-IN')}</Typography>
+                    )}
                   </Box>
 
                   {rec.recommendationReasons && rec.recommendationReasons.length > 0 && (

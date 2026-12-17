@@ -1,14 +1,16 @@
 import React from 'react';
-import { Box, Typography, Button, Grid, Card, CardContent, CardActions, CircularProgress } from '@mui/material';
+import { Box, Typography, Button, Grid, Card, CardContent, CardActions, CircularProgress, Chip, Stack } from '@mui/material';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { PageHeader } from '../components/common/PageHeader';
 import { ErrorState } from '../components/common/ErrorState';
 import { StatusChip } from '../components/common/StatusChip';
 import { getTripsApi } from '../api/trip';
+import { useAuth } from '../hooks/useAuth';
 
 export const MyTripsPage: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const filterPlanned = searchParams.get('filter') === 'planned';
 
@@ -64,9 +66,17 @@ export const MyTripsPage: React.FC = () => {
                   <Typography variant="body2" color="text.secondary">
                     {trip.startDate} to {trip.endDate}
                   </Typography>
-                  <Box sx={{ mt: 2, mb: 1 }}>
+                  <Stack direction="row" spacing={1} sx={{ mt: 2, mb: 1, flexWrap: 'wrap', gap: 1 }}>
                     <StatusChip status={trip.status} />
-                  </Box>
+                    {user && trip.creatorUserId !== user.id && (
+                      <Chip
+                        label={`Shared by ${trip.creatorFullName}`}
+                        size="small"
+                        color="info"
+                        variant="outlined"
+                      />
+                    )}
+                  </Stack>
                   <Typography variant="body2">
                     Budget: ₹{trip.perPersonBudget ?? trip.totalBudget} per person
                   </Typography>

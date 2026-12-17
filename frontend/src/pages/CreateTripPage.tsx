@@ -193,6 +193,7 @@ export const CreateTripPage: React.FC = () => {
     control,
     handleSubmit,
     trigger,
+    watch,
     formState: { errors },
   } = useForm<TripFormData>({
     resolver: zodResolver(tripSchema),
@@ -298,6 +299,24 @@ export const CreateTripPage: React.FC = () => {
               )}
             />
           </Grid>
+          {(() => {
+            const s = watch('startDate');
+            const e = watch('endDate');
+            if (s && e && e >= s) {
+              const diffDays = Math.round((new Date(e).getTime() - new Date(s).getTime()) / (1000 * 60 * 60 * 24)) + 1;
+              return (
+                <Grid size={{ xs: 12 }}>
+                  <Chip
+                    color="primary"
+                    variant="outlined"
+                    size="small"
+                    label={`Calculated Trip Duration: ${diffDays} day${diffDays === 1 ? '' : 's'} (${Math.max(0, diffDays - 1)} night${diffDays - 1 === 1 ? '' : 's'})`}
+                  />
+                </Grid>
+              );
+            }
+            return null;
+          })()}
           <Grid size={{ xs: 12, md: 4 }}>
             <Controller
               name="numberOfTravellers"

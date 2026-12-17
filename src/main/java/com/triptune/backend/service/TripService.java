@@ -51,7 +51,7 @@ public class TripService {
                 .startingLocation(request.getStartingLocation())
                 .startDate(request.getStartDate())
                 .endDate(request.getEndDate())
-                .numberOfDays(java.time.Period.between(request.getStartDate(), request.getEndDate()).getDays() + 1)
+                .numberOfDays((int) java.time.temporal.ChronoUnit.DAYS.between(request.getStartDate(), request.getEndDate()) + 1)
                 .numberOfTravellers(request.getNumberOfTravellers())
                 .numberOfAdults(request.getNumberOfAdults())
                 .numberOfChildren(request.getNumberOfChildren())
@@ -77,14 +77,14 @@ public class TripService {
     @Transactional(readOnly = true)
     public Page<TripResponse> getTripsForCurrentUser(Pageable pageable) {
         User user = getAuthenticatedUser();
-        return tripRepository.findByCreatedById(user.getId(), pageable)
+        return tripRepository.findAccessibleTripsByUserId(user.getId(), pageable)
                 .map(this::mapToResponse);
     }
 
     @Transactional(readOnly = true)
     public TripResponse getTripByIdForCurrentUser(Long tripId) {
         User user = getAuthenticatedUser();
-        Trip trip = tripRepository.findByIdAndCreatedById(tripId, user.getId())
+        Trip trip = tripRepository.findAccessibleByIdAndUserId(tripId, user.getId())
                 .orElseThrow(() -> new IllegalArgumentException("Trip not found or you do not have permission to access it"));
         return mapToResponse(trip);
     }
@@ -99,7 +99,7 @@ public class TripService {
         trip.setStartingLocation(request.getStartingLocation());
         trip.setStartDate(request.getStartDate());
         trip.setEndDate(request.getEndDate());
-        trip.setNumberOfDays(java.time.Period.between(request.getStartDate(), request.getEndDate()).getDays() + 1);
+        trip.setNumberOfDays((int) java.time.temporal.ChronoUnit.DAYS.between(request.getStartDate(), request.getEndDate()) + 1);
         trip.setNumberOfTravellers(request.getNumberOfTravellers());
         trip.setNumberOfAdults(request.getNumberOfAdults());
         trip.setNumberOfChildren(request.getNumberOfChildren());
@@ -196,6 +196,7 @@ public class TripService {
                 .tripId(trip.getId())
                 .creatorUserId(trip.getCreatedBy().getId())
                 .creatorFullName(trip.getCreatedBy().getFullName())
+                .creatorEmail(trip.getCreatedBy().getEmail())
                 .tripName(trip.getTripName())
                 .startingLocation(trip.getStartingLocation())
                 .startDate(trip.getStartDate())

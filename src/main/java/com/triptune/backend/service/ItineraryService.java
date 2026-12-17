@@ -50,7 +50,7 @@ public class ItineraryService {
     @Transactional(readOnly = true)
     public ItineraryResponse generateItinerary(Long tripId) {
         User user = getAuthenticatedUser();
-        Trip trip = tripRepository.findByIdAndCreatedById(tripId, user.getId())
+        Trip trip = tripRepository.findAccessibleByIdAndUserId(tripId, user.getId())
                 .orElseThrow(() -> new IllegalArgumentException("Trip not found or you do not have access to it"));
 
         Destination destination = trip.getSelectedDestination();
@@ -135,7 +135,7 @@ public class ItineraryService {
     @Transactional
     public ItineraryResponse rejectActivity(Long tripId, Long activityId) {
         User user = getAuthenticatedUser();
-        Trip trip = tripRepository.findByIdAndCreatedById(tripId, user.getId())
+        Trip trip = tripRepository.findAccessibleByIdAndUserId(tripId, user.getId())
                 .orElseThrow(() -> new IllegalArgumentException("Trip not found or you do not have access to it"));
         
         trip.getRejectedActivityIds().add(activityId);

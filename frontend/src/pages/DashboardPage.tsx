@@ -185,17 +185,25 @@ export const DashboardPage: React.FC = () => {
           {trips.map((trip) => (
             <AppCard
               key={trip.tripId}
-              onClick={() => navigate(`/trips`)}
+              onClick={() => navigate(`/trips/${trip.tripId}`)}
               sx={{ '&:hover': { backgroundColor: '#FAFAFA' } }}
             >
               <CardContent sx={{ p: 3 }}>
                 <Grid container spacing={2} sx={{ alignItems: 'center' }}>
                   <Grid size={{xs: 12, sm: 8}} >
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1, flexWrap: 'wrap' }}>
                       <Typography variant="h3" sx={{ fontSize: '1.15rem', fontWeight: 700 }}>
                         {trip.tripName}
                       </Typography>
                       <StatusChip status={trip.status} />
+                      {user && trip.creatorUserId !== user.id && (
+                        <Chip
+                          label={`Shared by ${trip.creatorFullName}`}
+                          size="small"
+                          color="info"
+                          variant="outlined"
+                        />
+                      )}
                     </Box>
 
                     <Stack direction="row" spacing={3} sx={{ color: 'text.secondary', mt: 1 }}>

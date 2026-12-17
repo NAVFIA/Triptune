@@ -79,6 +79,11 @@ export const getMembersApi = async (tripId: number): Promise<ApiResponse<string[
   return response.data;
 };
 
+export const removeMemberApi = async (tripId: number, email: string): Promise<ApiResponse<void>> => {
+  const response = await apiClient.delete<ApiResponse<void>>(`/trips/${tripId}/members?email=${encodeURIComponent(email)}`);
+  return response.data;
+};
+
 export const uploadPhotoApi = async (tripId: number, data: { imageUrl: string; caption?: string; dayNumber: number; activityName: string }): Promise<ApiResponse<any>> => {
   const response = await apiClient.post<ApiResponse<any>>(`/trips/${tripId}/photos`, data);
   return response.data;
@@ -89,6 +94,11 @@ export const getPhotosApi = async (tripId: number): Promise<ApiResponse<any[]>> 
   return response.data;
 };
 
+export const deletePhotoApi = async (tripId: number, photoId: number): Promise<ApiResponse<void>> => {
+  const response = await apiClient.delete<ApiResponse<void>>(`/trips/${tripId}/photos/${photoId}`);
+  return response.data;
+};
+
 export const addExpenseApi = async (tripId: number, data: { amount: number; description: string }): Promise<ApiResponse<any>> => {
   const response = await apiClient.post<ApiResponse<any>>(`/trips/${tripId}/expenses`, data);
   return response.data;
@@ -96,6 +106,11 @@ export const addExpenseApi = async (tripId: number, data: { amount: number; desc
 
 export const getExpensesApi = async (tripId: number): Promise<ApiResponse<any[]>> => {
   const response = await apiClient.get<ApiResponse<any[]>>(`/trips/${tripId}/expenses`);
+  return response.data;
+};
+
+export const deleteExpenseApi = async (tripId: number, expenseId: number): Promise<ApiResponse<void>> => {
+  const response = await apiClient.delete<ApiResponse<void>>(`/trips/${tripId}/expenses/${expenseId}`);
   return response.data;
 };
 

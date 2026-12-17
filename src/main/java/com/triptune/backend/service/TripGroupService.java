@@ -61,15 +61,42 @@ public class TripGroupService {
     @Transactional
     public void inviteMember(Long tripId, String email, User currentUser) {
         Trip trip = getTripAndCheckAccess(tripId, currentUser);
-        
-        User invitee = userRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalArgumentException("User with email " + email + " not found"));
-        
+        String trimmedEmail = email != null ? email.trim() : "";
+
+        User invitee = userRepository.findByEmailIgnoreCase(trimmedEmail)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "No TripTune account found for " + trimmedEmail + ". Ask your friend to register first."));
+
         if (trip.getCreatedBy().getId().equals(invitee.getId())) {
-            throw new IllegalArgumentException("User is already the creator of this trip");
+            throw new IllegalArgumentException("User is already the owner of this trip");
         }
-        
+        if (trip.getMembers().stream().anyMatch(m -> m.getId().equals(invitee.getId()))) {
+            throw new IllegalArgumentException(invitee.getEmail() + " is already a collaborator on this trip");
+        }
+
         trip.getMembers().add(invitee);
+        tripRepository.save(trip);
+    }
+
+    @Transactional
+    public void removeMember(Long tripId, String email, User currentUser) {
+        Trip trip = getTripAndCheckAccess(tripId, currentUser);
+        String trimmedEmail = email != null ? email.trim() : "";
+
+        if (trip.getCreatedBy().getEmail().equalsIgnoreCase(trimmedEmail)) {
+            throw new IllegalArgumentException("Cannot remove the trip owner");
+        }
+
+        boolean isOwner = trip.getCreatedBy().getId().equals(currentUser.getId());
+        boolean isSelf = currentUser.getEmail().equalsIgnoreCase(trimmedEmail);
+        if (!isOwner && !isSelf) {
+            throw new IllegalArgumentException("Only the trip owner can remove other collaborators");
+        }
+
+        boolean removed = trip.getMembers().removeIf(m -> m.getEmail().equalsIgnoreCase(trimmedEmail));
+        if (!removed) {
+            throw new IllegalArgumentException("Collaborator not found on this trip");
+        }
         tripRepository.save(trip);
     }
 
@@ -105,6 +132,22 @@ public class TripGroupService {
     }
 
     @Transactional
+    public void deletePhoto(Long tripId, Long photoId, User currentUser) {
+        Trip trip = getTripAndCheckAccess(tripId, currentUser);
+        TripPhoto photo = tripPhotoRepository.findById(photoId)
+                .orElseThrow(() -> new IllegalArgumentException("Photo not found"));
+        if (!photo.getTrip().getId().equals(trip.getId())) {
+            throw new IllegalArgumentException("Photo does not belong to this trip");
+        }
+        boolean isOwner = trip.getCreatedBy().getId().equals(currentUser.getId());
+        boolean isUploader = photo.getUploadedBy().getId().equals(currentUser.getId());
+        if (!isOwner && !isUploader) {
+            throw new IllegalArgumentException("Only the uploader or trip owner can delete this photo");
+        }
+        tripPhotoRepository.delete(photo);
+    }
+
+    @Transactional
     public TripExpense addExpense(Long tripId, TripExpenseCreateRequest req, User currentUser) {
         Trip trip = getTripAndCheckAccess(tripId, currentUser);
         
@@ -122,6 +165,22 @@ public class TripGroupService {
     public List<TripExpense> getExpenses(Long tripId, User currentUser) {
         getTripAndCheckAccess(tripId, currentUser);
         return tripExpenseRepository.findByTripIdOrderByCreatedAtDesc(tripId);
+    }
+
+    @Transactional
+    public void deleteExpense(Long tripId, Long expenseId, User currentUser) {
+        Trip trip = getTripAndCheckAccess(tripId, currentUser);
+        TripExpense expense = tripExpenseRepository.findById(expenseId)
+                .orElseThrow(() -> new IllegalArgumentException("Expense not found"));
+        if (!expense.getTrip().getId().equals(trip.getId())) {
+            throw new IllegalArgumentException("Expense does not belong to this trip");
+        }
+        boolean isOwner = trip.getCreatedBy().getId().equals(currentUser.getId());
+        boolean isPayer = expense.getPaidBy().getId().equals(currentUser.getId());
+        if (!isOwner && !isPayer) {
+            throw new IllegalArgumentException("Only the payer or trip owner can delete this expense");
+        }
+        tripExpenseRepository.delete(expense);
     }
 
     @Transactional(readOnly = true)

@@ -7,11 +7,13 @@ import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.triptune.backend.dto.ApiResponse;
@@ -64,6 +66,15 @@ public class TripGroupController {
         return ResponseEntity.ok(ApiResponse.success("Members retrieved successfully", emails));
     }
 
+    @DeleteMapping("/members")
+    public ResponseEntity<ApiResponse<Void>> removeMember(
+            @PathVariable Long tripId,
+            @RequestParam String email) {
+        User currentUser = getAuthenticatedUser();
+        tripGroupService.removeMember(tripId, email, currentUser);
+        return ResponseEntity.ok(ApiResponse.success("Collaborator removed successfully", null));
+    }
+
     @PostMapping("/photos")
     public ResponseEntity<ApiResponse<TripPhoto>> uploadPhoto(
             @PathVariable Long tripId,
@@ -81,6 +92,15 @@ public class TripGroupController {
         return ResponseEntity.ok(ApiResponse.success("Photos retrieved successfully", photos));
     }
 
+    @DeleteMapping("/photos/{photoId}")
+    public ResponseEntity<ApiResponse<Void>> deletePhoto(
+            @PathVariable Long tripId,
+            @PathVariable Long photoId) {
+        User currentUser = getAuthenticatedUser();
+        tripGroupService.deletePhoto(tripId, photoId, currentUser);
+        return ResponseEntity.ok(ApiResponse.success("Photo deleted successfully", null));
+    }
+
     @PostMapping("/expenses")
     public ResponseEntity<ApiResponse<TripExpense>> addExpense(
             @PathVariable Long tripId,
@@ -96,6 +116,15 @@ public class TripGroupController {
         User currentUser = getAuthenticatedUser();
         List<TripExpense> expenses = tripGroupService.getExpenses(tripId, currentUser);
         return ResponseEntity.ok(ApiResponse.success("Expenses retrieved successfully", expenses));
+    }
+
+    @DeleteMapping("/expenses/{expenseId}")
+    public ResponseEntity<ApiResponse<Void>> deleteExpense(
+            @PathVariable Long tripId,
+            @PathVariable Long expenseId) {
+        User currentUser = getAuthenticatedUser();
+        tripGroupService.deleteExpense(tripId, expenseId, currentUser);
+        return ResponseEntity.ok(ApiResponse.success("Expense deleted successfully", null));
     }
 
     @GetMapping("/expenses/splits")

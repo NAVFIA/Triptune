@@ -179,6 +179,7 @@ public class CsvIndianDestinationSeeder implements CommandLineRunner {
     @Transactional
     public void run(String... args) throws Exception {
         if (destinationRepository.existsByName("Delhi")) {
+            refreshLegacyFlatCosts();
             log.info("Destinations table is already seeded with Indian destinations. Skipping CsvIndianDestinationSeeder.");
             return;
         }
@@ -220,14 +221,7 @@ public class CsvIndianDestinationSeeder implements CommandLineRunner {
                     rating = Double.parseDouble(cleanQuotes(values[2]).trim());
                 } catch (NumberFormatException ignored) {}
 
-                double avgDailyCost = 35.0 * 80.0;
-                if (rating > 4.7) {
-                    avgDailyCost = 65.0 * 80.0;
-                } else if (rating > 4.5) {
-                    avgDailyCost = 50.0 * 80.0;
-                } else if (rating < 4.3) {
-                    avgDailyCost = 25.0 * 80.0;
-                }
+                double avgDailyCost = estimateDailyCostInr(cityName, rating);
 
                 String description = cleanQuotes(values[3]);
                 if (description.length() > 950) {
@@ -509,6 +503,59 @@ public class CsvIndianDestinationSeeder implements CommandLineRunner {
                 .build());
 
         return list;
+    }
+
+    private void refreshLegacyFlatCosts() {
+        List<Destination> indianDestinations = destinationRepository.findAll().stream()
+                .filter(d -> "India".equalsIgnoreCase(d.getCountry()))
+                .toList();
+        int updated = 0;
+        for (Destination dest : indianDestinations) {
+            Double current = dest.getAverageDailyCost();
+            if (current != null && (current == 2000.0 || current == 2800.0 || current == 4000.0 || current == 5200.0)) {
+                double rating = dest.getAverageRating() != null ? dest.getAverageRating() : 4.4;
+                double refined = estimateDailyCostInr(dest.getName(), rating);
+                if (Math.abs(refined - current) > 1.0) {
+                    dest.setAverageDailyCost(refined);
+                    destinationRepository.save(dest);
+                    updated++;
+                }
+            }
+        }
+        if (updated > 0) {
+            log.info("Refined averageDailyCost for {} Indian destinations.", updated);
+        }
+    }
+
+    private double estimateDailyCostInr(String cityName, double rating) {
+        String key = cityName.toLowerCase().trim();
+        double baseCost;
+
+        if (key.contains("mumbai") || key.contains("delhi") || key.contains("bangalore")
+                || key.contains("chennai") || key.contains("kolkata") || key.contains("hyderabad")
+                || key.contains("pune") || key.contains("goa") || key.contains("andaman")
+                || key.contains("neil island") || key.contains("lakshadweep") || key.contains("ladakh")) {
+            baseCost = 3400.0;
+        } else if (key.contains("udaipur") || key.contains("jaipur") || key.contains("alleppey")
+                || key.contains("manali") || key.contains("shimla") || key.contains("darjeeling")
+                || key.contains("gulmarg") || key.contains("kashmir") || key.contains("kovalam")
+                || key.contains("gangtok") || key.contains("pondicherry")) {
+            baseCost = 2650.0;
+        } else if (key.contains("ooty") || key.contains("munnar") || key.contains("coorg")
+                || key.contains("madikeri") || key.contains("varkala") || key.contains("kodaikanal")
+                || key.contains("nainital") || key.contains("mussoorie") || key.contains("rishikesh")
+                || key.contains("shillong") || key.contains("dalhousie") || key.contains("jaisalmer")
+                || key.contains("jodhpur") || key.contains("agra")) {
+            baseCost = 2150.0;
+        } else {
+            baseCost = 1800.0;
+        }
+
+        // Apply rating premium and deterministic per-city variation (nearest 50 INR)
+        double ratingFactor = 1.0 + Math.max(-0.15, (rating - 4.3) * 0.28);
+        int citySpread = Math.abs(key.hashCode() % 7) * 50;
+        double raw = (baseCost * ratingFactor) + citySpread;
+        return Math.round(raw / 50.0) * 50.0;
     }
 
     private String cleanQuotes(String s) {

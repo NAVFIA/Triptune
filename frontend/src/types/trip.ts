@@ -25,6 +25,7 @@ export interface Trip {
   tripId: number;
   creatorUserId: number;
   creatorFullName: string;
+  creatorEmail?: string;
   tripName: string;
   startingLocation: string;
   startDate: string;
